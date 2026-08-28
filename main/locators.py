@@ -12,23 +12,70 @@ class ProblemPage:
     LINK_TO_PROBLEM_CSS = "a[href^='/problems/']"
 
 class SingleProblemPage:
-    EDITOR_XPATH = "//*[@id='editor']/div[4]/div[1]/div/div/div[1]/div[1]/div[3]"
-    EDITOR_LINE_CLASS = 'view-line'
-    LINE_NUMBER_CLASS = "line-numbers"
+    # The main code editor is Monaco.  LeetCode also renders a CodeMirror
+    # editor for custom testcases, so generic `.cm-*` selectors target the
+    # wrong editor in the current UI.
+    EDITOR_CSS = "textarea[aria-label='Code editor']"
+    EDITOR_LINES_CSS = ".monaco-editor .view-lines .view-line"
 
-    CPP_BUTTON_XPATH = "//div[text()='C++']"
-    PYTHON_BUTTON_XPATH = "//div[text()='Python3']"
-    SUBMIT_BUTTON_XPATH = "//button[text()='Submit']"
-    RESET_BUTTON_XPATH = "//*[@id='editor']/div[3]/div[2]/div/div[3]"
+    LANGUAGE_BTN_XPATH = (
+        "//button[@aria-haspopup='dialog' and normalize-space(.) != 'Auto' "
+        "and .//*[contains(@class, 'fa-chevron-down')]]"
+    )
+    PYTHON_OPTION_XPATH = (
+        "//*[@role='dialog']//*[normalize-space()='Python3']"
+        "/ancestor::div[contains(@class, 'cursor-pointer')][1]"
+    )
+    SUBMIT_BUTTON_CSS = "button[data-e2e-locator='console-submit-button']"
+    SUBMIT_BUTTON_FALLBACK_CSS = (
+        "button[data-e2e-locator='console-submit-button'], "
+        "button[data-e2e-locator='submit-button']"
+    )
+    # The Testcase tab at the bottom of the editor; clicking it expands the
+    # console panel when it is collapsed so the submit button becomes visible.
+    CONSOLE_TAB_CSS = "[data-e2e-locator='console-testcase-tab']"
+    RESET_BUTTON_XPATH = "//button[.//*[contains(@class, 'fa-arrow-rotate-left')]]"
+    RESET_CONFIRM_XPATH = "//*[@role='dialog']//button[normalize-space()='Confirm']"
 
     DEFAULT_SUBMISSION = "return"
 
 class ResultConsole:
-    WRONG_ANSWER_XPATH = "//div[text()='Wrong Answer']"
-    CODE_SUBMITTED_TOO_SOON_XPATH = "//span[contains(text(), 'You have attempted to run code too soon.')]"
-    NETWORK_ERROR_XPATH = "//span[contains(text(), 'network')]"
+    # Submissions can render in either the bottom console or the full
+    # "All Submissions" detail tab.  The latter uses a status heading and
+    # does not include data-e2e-locator="console-result".
+    STATUS_CSS = (
+        "[data-e2e-locator='console-result'], "
+        "[data-e2e-locator='submission-result'], "
+        "h3"
+    )
+    TERMINAL_STATUSES = {
+        "Accepted",
+        "Wrong Answer",
+        "Runtime Error",
+        "Compile Error",
+        "Time Limit Exceeded",
+        "Memory Limit Exceeded",
+        "Output Limit Exceeded",
+        "Internal Error",
+    }
+    RETRYABLE_MESSAGES = (
+        "You have attempted to run code too soon",
+        "too frequently",
+        "too soon",
+        "network",
+        "failed to submit",
+        "something went wrong",
+    )
 
-    VARIABLE_DIV_XPATH = "//div[text()='{}']"
-    EXPECTED_XPATH = "//div[text()='Expected']"
-    FOLLOWING_DIV_TEXT_XPATH = ".//following-sibling::div" #finds child of subling, which has the input value
-    FOLLOWING_COPY_BUTTON_XPATH = "following::*[local-name()='svg']/.." #finds the copy button, which is a parent of the next svg element
+    RESULT_PANEL_XPATH = (
+        "./ancestor::div[.//*[normalize-space()='Input'] "
+        "and .//*[normalize-space()='Expected']][1]"
+    )
+
+    @classmethod
+    def canonical_status(cls, value):
+        normalized = " ".join(value.split())
+        for status in sorted(cls.TERMINAL_STATUSES, key=len, reverse=True):
+            if normalized == status or normalized.startswith(status + " "):
+                return status
+        return ""

@@ -1,6 +1,4 @@
 import time
-import traceback
-
 class DebugWrapper:
     def __init__(self, wrapped_class):
         self.wrapped = wrapped_class
@@ -13,8 +11,7 @@ class DebugWrapper:
         if callable(original_method):
             wrap1 = self.time_wrap(original_method)
             wrap2 = self.debug_error_wrap(wrap1)
-            wrap3 = self.retry_wrap(wrap2)
-            return wrap3
+            return wrap2
         
         return original_method
     
@@ -35,7 +32,6 @@ class DebugWrapper:
             print("Method complete. Time elapsed: {}".format(end - start) + "\n", flush=True)
             return result
         return wrapper
-    
     def time_screenshot_wrap(self, method):
         def wrapper(*args, **kwards):
             # Run and print time elapsed
@@ -50,7 +46,6 @@ class DebugWrapper:
             self.counter+=1
             return result
         return wrapper
-    
     def debug_error_wrap(self, method):
         def wrapper(*args, **kwards):
             try:
@@ -62,14 +57,4 @@ class DebugWrapper:
                 self.screenshot("{}_error.png".format(str(self.counter).zfill(3)))
                 self.counter += 1
                 raise
-        return wrapper
-    
-    def retry_wrap(self, method):
-        def wrapper(*args, **kwards):
-            try:
-                return method(*args, **kwards)
-            except Exception as e:
-                time.sleep(1)
-                return method(*args, **kwards)
-        
         return wrapper

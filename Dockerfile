@@ -1,12 +1,14 @@
-FROM python:3.8-alpine
+FROM python:3.11-slim-bookworm
 
-# update apk repo
-RUN echo "http://dl-4.alpinelinux.org/alpine/v3.14/main" >> /etc/apk/repositories && \
-    echo "http://dl-4.alpinelinux.org/alpine/v3.14/community" >> /etc/apk/repositories
+# Install Chromium for the undetected driver.  A Debian base is used because
+# undetected-chromedriver relies on glibc and is unreliable on Alpine/musl.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends chromium chromium-driver \
+    && rm -rf /var/lib/apt/lists/*
 
-# install chromium and chromedriver
-RUN apk update \
-    && apk add chromium chromium-chromedriver
+ENV LEETCODE_HEADLESS=1
+ENV LEETCODE_DRIVER=undetected
+ENV CHROME_BIN=/usr/bin/chromium
 
 WORKDIR /app
 
@@ -19,7 +21,7 @@ RUN pip3 install -r requirements.txt
 COPY /data ./data
 COPY /main ./main
 COPY /problem_data ./problem_data
-COPY screenshots /app/test
+COPY screenshots ./screenshots
 
 # run the application
 ENTRYPOINT ["python3", "main/runner.py"]

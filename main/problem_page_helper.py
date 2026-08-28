@@ -1,33 +1,27 @@
-import time
-from csv import DictReader
 from locators import SingleProblemPage
-from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
+
 
 class ProblemPageHelper:
-    # Count lines
-    def getLineCount(driver):
-        parent_div = driver.find_element(By.XPATH, SingleProblemPage.EDITOR_XPATH)
-        last_child_with_text = parent_div.find_elements(By.XPATH, './/div[text()]')[-1]
-        result = int(last_child_with_text.text)
-        return result
+    @staticmethod
+    def normalize_editor_source(source):
+        # Monaco uses LF internally, while clipboard integrations can expose
+        # CRLF.  A final newline is not semantically part of the editor model
+        # for this workflow and can vary between clipboard implementations.
+        return source.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n")
 
-    # Wait conditions
-    def secondLastLineContainsDef(driver):
+    @staticmethod
+    def editor_contains_python_method():
         def condition(driver):
-            numLines = ProblemPageHelper.getLineCount(driver)
-            secondLastLineText = driver.find_elements(By.CLASS_NAME, SingleProblemPage.EDITOR_LINE_CLASS)[numLines-2].text
-            return 'def' in secondLastLineText
-        return condition
-
-    def linesCountEquals(driver, expected_lines):
-        def condition(driver):
-            return ProblemPageHelper.getLineCount(driver) == expected_lines
-        return condition
-    
-    def onlyOneEditor(driver):
-        def condition(driver):
-            editors = driver.find_elements(By.CSS_SELECTOR, SingleProblemPage.EDITOR_CSS)
-            return len(editors) == 1
+            # Monaco's textarea is an input surface, not the document model:
+            # its value often contains only the current line.  Rendered lines
+            # are sufficient for this readiness check because the method
+            # declaration is at the top of every LeetCode starter template.
+            for line in driver.find_elements(By.CSS_SELECTOR, SingleProblemPage.EDITOR_LINES_CSS):
+                try:
+                    if line.is_displayed() and "def " in line.text:
+                        return True
+                except Exception:
+                    continue
+            return False
         return condition

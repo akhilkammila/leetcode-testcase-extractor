@@ -1,6 +1,9 @@
 import os
+import platform
+import re
+import subprocess
 import time
-from selenium.webdriver.chrome.webdriver import WebDriver
+from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
@@ -10,8 +13,18 @@ from selenium.webdriver.common.keys import Keys
 class SeleniumBase:
     # Initialize
     def __init__(self, waitTime):
-        options = Options()
-        options.add_argument('--headless')
+        driver_kind = os.environ.get("LEETCODE_DRIVER", "undetected").lower()
+        if driver_kind == "undetected":
+            import undetected_chromedriver as uc
+            options = uc.ChromeOptions()
+        elif driver_kind == "selenium":
+            options = Options()
+        else:
+            raise ValueError("LEETCODE_DRIVER must be 'undetected' or 'selenium'")
+
+        headless = os.environ.get("LEETCODE_HEADLESS", "0")
+        if headless != "0":
+            options.add_argument('--headless=new')
         options.add_argument('--no-sandbox')
     
         options.add_argument("--window-size=1920,1080")
@@ -19,11 +32,31 @@ class SeleniumBase:
 
         options.add_argument('--disable-dev-shm-usage')
         options.add_argument('--disable-gpu')
+        if os.environ.get("CHROME_BIN"):
+            options.binary_location = os.environ["CHROME_BIN"]
 
-        self.driver = WebDriver(options=options)
+        if driver_kind == "undetected":
+            driver_options = {"options": options, "use_subprocess": True}
+            if os.environ.get("CHROME_VERSION_MAIN"):
+                driver_options["version_main"] = int(os.environ["CHROME_VERSION_MAIN"])
+            else:
+                chrome_binary = options.binary_location or uc.find_chrome_executable()
+                try:
+                    version_output = subprocess.check_output(
+                        [chrome_binary, "--version"], text=True, timeout=10
+                    )
+                    version_match = re.search(r"\b(\d+)\.", version_output)
+                    if version_match:
+                        driver_options["version_main"] = int(version_match.group(1))
+                except (OSError, subprocess.SubprocessError):
+                    pass
+            self.driver = uc.Chrome(**driver_options)
+        else:
+            self.driver = webdriver.Chrome(options=options)
         self.wait = WebDriverWait(self.driver, waitTime)
+        self.modifier_key = Keys.COMMAND if platform.system() == "Darwin" else Keys.CONTROL
         self.screenshotFile = "screenshots/" + time.strftime("%Y%m%d-%H%M%S") + "/"
-        os.makedirs(self.screenshotFile)
+        os.makedirs(self.screenshotFile, exist_ok=True)
     
     # Debug functions
     def screenshot(self, filename):
@@ -35,7 +68,7 @@ class SeleniumBase:
 
     # Getters (with waiting)
     def get_by_text(self, element_type, text):
-        xpath = "//" + element_type + "[text()= '" + text + "']"
+        xpath = "//" + element_type + "[contains(., '" + text + "')]"
         self.wait.until(EC.element_to_be_clickable((By.XPATH, xpath)))
         return self.driver.find_element(By.XPATH, xpath)
     
@@ -62,8 +95,10 @@ class SeleniumBase:
     
     # Operators
     def click(self, element):
-        element.click()
-        # self.driver.execute_script("arguments[0].click();", element)
+        try:
+            element.click()
+        except Exception:
+            self.driver.execute_script("arguments[0].click();", element)
     
     def send_keys(self, element, keys):
         self.click(element)
@@ -79,7 +114,7 @@ class SeleniumBase:
 
         # paste into it and get contents
         input_field = self.get_by_id("tempInput")
-        input_field.send_keys(Keys.CONTROL, 'v')
+        input_field.send_keys(self.modifier_key, 'v')
         content = input_field.get_attribute('value')
 
         # remove field
@@ -90,12 +125,13 @@ class SeleniumBase:
         self.driver.execute_script('''
             var tempInput = document.createElement("textarea");
             tempInput.id = "tempInput";
-            tempInput.value = String.raw`{content}`;
+            tempInput.value = arguments[0];
             document.body.appendChild(tempInput);
-        '''.format(content=text))
+        ''', text)
 
         input_field = self.get_by_id("tempInput")
-        input_field.send_keys(Keys.CONTROL, 'a', 'c')
+        input_field.send_keys(self.modifier_key, 'a')
+        input_field.send_keys(self.modifier_key, 'c')
 
         # remove field
         self.driver.execute_script("arguments[0].remove()", input_field)
@@ -103,3 +139,16 @@ class SeleniumBase:
     def pause(self, seconds):
         print("pausing for " + str(seconds) + " seconds", flush=True)
         time.sleep(seconds)
+
+    def visible_element(self, by, locator, root=None):
+        search_root = root or self.driver
+        for element in search_root.find_elements(by, locator):
+            try:
+                if element.is_displayed():
+                    return element
+            except Exception:
+                continue
+        return None
+
+    def quit(self):
+        self.driver.quit()
